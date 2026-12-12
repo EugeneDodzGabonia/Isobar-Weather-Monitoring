@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ISOBAR - Live weather monitor</title>
+  <meta name="description" content="ISOBAR: live weather for cities on the map with current conditions, hourly and 7-day forecasts, rain radar and satellite imagery.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+
+  <!-- Apply the saved theme before first paint to avoid a flash. -->
+  <script>
+    (function () {
+      var theme = null;
+      try { theme = (JSON.parse(localStorage.getItem('isobar:prefs')) || {}).theme; } catch (e) {}
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Figtree:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the weather</a>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="ISOBAR, home">
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2">
+          <path d="M3 21c5-10 13-10 18-3s6 7 8 5"/>
+          <path d="M3 14c4-7 11-8 16-3" opacity=".6"/>
+          <path d="M6 27c7-4 13-2 20-1" opacity=".6"/>
+        </g>
+      </svg>
+      <span class="brand__name">ISOBAR</span>
+    </a>
+
+    <form class="search" id="search-form" role="search" autocomplete="off">
+      <label class="sr-only" for="search-input">Search for a city, place or coordinates</label>
+      <svg class="search__icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></g></svg>
+      <input id="search-input" name="q" type="search" placeholder="Search a city or place" enterkeyhint="search" maxlength="120">
+      <button class="btn btn--primary search__go" type="submit">Search</button>
+    </form>
+
+    <div class="topbar__actions">
+      <div class="popwrap">
+        <button class="btn" id="saved-btn" type="button" aria-expanded="false" aria-controls="saved-panel">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span class="btn__label">Saved</span>
+        </button>
+        <div class="popover" id="saved-panel" hidden>
+          <section aria-labelledby="fav-title">
+            <h2 id="fav-title">Favorite places</h2>
+            <ul class="place-list" id="fav-list"></ul>
+            <p class="muted" id="fav-empty">Open a place and select the star to keep it here.</p>
+          </section>
+          <section aria-labelledby="recent-title">
+            <div class="popover__row">
+              <h2 id="recent-title">Recent searches</h2>
+              <button class="link-btn" id="clear-recents" type="button">Clear</button>
+            </div>
+            <ul class="place-list" id="recent-list"></ul>
+            <p class="muted" id="recent-empty">Cities you search for or select on the map appear here.</p>
+          </section>
+        </div>
+      </div>
+
+      <div class="segmented" id="unit-group" role="group" aria-label="Temperature unit">
+        <button type="button" data-unit="C" aria-pressed="true">°C</button>
+        <button type="button" data-unit="F" aria-pressed="false">°F</button>
+      </div>
+
+      <button class="btn btn--icon" id="theme-btn" type="button" aria-label="Switch to dark theme" title="Switch theme">
+        <svg class="i-moon" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>
+      </button>
+
+      <button class="btn btn--icon" id="locate-btn" type="button" aria-label="Use my current location" title="Use my current location">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></g></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="stage" id="stage" aria-label="Weather map and current conditions">
+      <div class="stage__map">
+        <div id="map" class="map" role="application" aria-label="Interactive weather map. Select a city marker to see its weather."></div>
+
+        <div class="map-fallback" id="map-fallback" hidden>
+          <div class="map-fallback__inner">
+            <h2 id="map-fallback-title">The map needs a Google Maps key</h2>
+            <p id="map-fallback-text">Weather search and the dashboard below still work. To show the map, add your key to <code>.env</code> and restart the server. The README explains each step.</p>
+            <button class="btn" id="map-retry" type="button" hidden>Try again</button>
+          </div>
+        </div>
+
+        <div class="stage__tools">
+          <div class="tool-row">
+            <button class="btn btn--tool" id="layers-btn" type="button" aria-expanded="false" aria-controls="layers-panel">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></g></svg>
+              <span class="btn__label">Layers</span>
+            </button>
+            <button class="btn btn--tool btn--icon" id="fullscreen-btn" type="button" aria-label="Expand the map" aria-pressed="false" title="Expand the map">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+
+          <div class="layers" id="layers-panel" hidden>
+            <fieldset>
+              <legend>Weather imagery</legend>
+              <div class="radios radios--stack" id="imagery-radios">
+                <label class="check"><input type="radio" name="imagery" value="off" checked><span>None</span></label>
+                <label class="check"><input type="radio" name="imagery" value="radar"><span>Rain radar</span></label>
+                <label class="check"><input type="radio" name="imagery" value="satellite"><span>Satellite clouds</span></label>
+              </div>
+              <p class="layers__meta" id="imagery-meta" hidden></p>
+              <label class="check"><input type="checkbox" id="coverage-toggle"><span>Show where radar exists</span></label>
+              <label class="check"><input type="checkbox" id="sat-toggle"><span>Aerial base map (Google)</span></label>
+            </fieldset>
+            <fieldset>
+              <legend>Weather values on the map</legend>
+              <div class="radios" id="layer-radios">
+                <label class="check"><input type="radio" name="layer" value="off" checked><span>None</span></label>
+                <label class="check"><input type="radio" name="layer" value="temperature"><span>Temperature</span></label>
+                <label class="check"><input type="radio" name="layer" value="rain"><span>Rain</span></label>
+                <label class="check"><input type="radio" name="layer" value="wind"><span>Wind</span></label>
+                <label class="check"><input type="radio" name="layer" value="clouds"><span>Clouds</span></label>
+                <label class="check"><input type="radio" name="layer" value="humidity"><span>Humidity</span></label>
+                <label class="check"><input type="radio" name="layer" value="pressure"><span>Pressure</span></label>
+              </div>
+              <p class="layers__meta" id="layer-meta" hidden></p>
+            </fieldset>
+          </div>
+        </div>
+
+        <div class="stage__bar">
+          <p class="chip" id="status-chip" role="status" hidden></p>
+          <div class="legend" id="legend" hidden>
+            <p class="legend__title" id="legend-title"></p>
+            <div class="legend__bar" id="legend-bar"></div>
+            <div class="legend__ticks" id="legend-ticks"></div>
+          </div>
+          <div class="legend legend--radar" id="radar-legend" hidden>
+            <p class="legend__title">Rain intensity</p>
+            <ol class="swatches" aria-label="Radar colours from light to very intense rain">
+              <li style="--c:#019ff4"><i></i>Light</li>
+              <li style="--c:#02c602"><i></i>Moderate</li>
+              <li style="--c:#fdf802"><i></i>Heavy</li>
+              <li style="--c:#fd9500"><i></i>Strong</li>
+              <li style="--c:#fd0000"><i></i>Very intense</li>
+            </ol>
+          </div>
+          <div class="timeline" id="timeline" hidden>
+            <div class="timeline__top">
+              <span class="badge" id="tl-badge"></span>
+              <span class="timeline__time" id="tl-time"></span>
+            </div>
+            <div class="timeline__scrub">
+              <input class="timeline__range" id="tl-range" type="range" min="0" max="0" step="1" value="0" aria-label="Imagery frame" aria-describedby="tl-time">
+              <div class="timeline__track" id="tl-track" aria-hidden="true"></div>
+            </div>
+            <div class="timeline__controls">
+              <button class="btn btn--icon btn--tool" id="tl-prev" type="button" aria-label="Previous frame" title="Previous frame">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M18 6v12M16 6 8 12l8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+              </button>
+              <button class="btn btn--icon btn--tool" id="tl-play" type="button" aria-label="Play animation" title="Play animation">
+                <svg class="i-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                <svg class="i-pause" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+              </button>
+              <button class="btn btn--icon btn--tool" id="tl-next" type="button" aria-label="Next frame" title="Next frame">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 6v12M8 6l8 6-8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+              </button>
+              <p class="timeline__note" id="tl-note"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="sidebar" id="sidebar" aria-label="Weather details">
+      <section class="now" id="now" aria-label="Current weather" aria-live="polite">
+        <div class="now__progress" id="progress" hidden></div>
+
+        <div class="now__empty" id="now-empty">
+          <h1>Weather for any place</h1>
+          <p>See live conditions, forecasts, radar and satellite clouds. Share your location, search for a city, or select a city marker on the map.</p>
+          <button class="btn btn--primary" id="empty-locate" type="button">Use my location</button>
+          <p class="note" id="empty-msg" role="status" hidden></p>
+        </div>
+
+        <div class="now__body" id="now-body" hidden>
+          <header class="now__head">
+            <div class="now__place">
+              <h1 id="place-name">-</h1>
+              <p id="place-detail" class="muted"></p>
+              <p id="place-time" class="muted"></p>
+            </div>
+            <div class="now__head-actions">
+              <button class="btn btn--icon btn--ghost" id="fav-btn" type="button" aria-pressed="false" aria-label="Save this place to favorites" title="Save to favorites">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="btn btn--icon btn--ghost now__collapse" id="collapse-btn" type="button" aria-expanded="true" aria-controls="now-more" aria-label="Collapse the weather panel" title="Collapse">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <div class="now__temp">
+            <p class="now__num"><span id="temp-num">--</span><span class="now__deg" id="temp-unit">°C</span></p>
+            <div class="now__icon" id="now-icon"></div>
+          </div>
+          <p class="now__cond" id="cond-text"></p>
+
+          <div id="now-more">
+            <p class="now__sub"><span id="feels-like"></span><span id="hi-lo"></span></p>
+            <dl class="now__facts">
+              <div><dt>Humidity</dt><dd id="fact-humidity">-</dd></div>
+              <div><dt>Wind</dt><dd id="fact-wind">-</dd></div>
+              <div><dt>Rain today</dt><dd id="fact-rain">-</dd></div>
+            </dl>
+          </div>
+
+          <div class="now__foot">
+            <p id="updated" class="muted">Loading</p>
+            <button class="btn btn--icon btn--ghost" id="refresh-btn" type="button" aria-label="Refresh weather now" title="Refresh now">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="now__error" id="now-error" hidden>
+          <h1 id="error-place"></h1>
+          <p id="error-text"></p>
+          <button class="btn btn--primary" id="retry-btn" type="button">Try again</button>
+        </div>
+      </section>
+
+        <div class="banner" id="banner" role="status" hidden></div>
+
+        <div class="content" id="content" hidden>
+        <section class="block block--wide" id="notices" aria-labelledby="notices-title">
+          <div class="block__head">
+            <h2 id="notices-title">Forecast notices</h2>
+            <label class="check check--inline" id="notify-label">
+              <input type="checkbox" id="notify-toggle"><span>Notify me in this browser</span>
+            </label>
+          </div>
+          <ul class="notices" id="notice-list"></ul>
+          <p class="muted" id="notice-none">Nothing unusual in the next 24 hours.</p>
+          <p class="muted small">Notices are calculated from the forecast, not issued by a weather agency. For official warnings, check your national weather service.</p>
+        </section>
+  
+        <section class="block block--wide" aria-labelledby="hourly-title">
+          <h2 id="hourly-title">Next 24 hours</h2>
+          <ol class="hourly" id="hourly-list" tabindex="0" aria-label="Hourly forecast, scrolls sideways"></ol>
+        </section>
+  
+        <section class="block block--daily" aria-labelledby="daily-title">
+          <h2 id="daily-title">7-day forecast</h2>
+          <ol class="daily" id="daily-list"></ol>
+        </section>
+  
+        <section class="block block--stats" aria-labelledby="stats-title">
+          <h2 id="stats-title">Conditions right now</h2>
+          <dl class="stats" id="stats-grid"></dl>
+        </section>
+  
+        <section class="block block--wide" aria-labelledby="charts-title">
+          <h2 id="charts-title">Trends</h2>
+          <div class="charts">
+            <figure class="chart"><figcaption>Temperature, next 24 hours</figcaption><div class="chart__box"><canvas id="chart-temp" role="img"></canvas></div></figure>
+            <figure class="chart"><figcaption>Rainfall and chance of rain, next 24 hours</figcaption><div class="chart__box"><canvas id="chart-rain" role="img"></canvas></div></figure>
+            <figure class="chart"><figcaption>Wind, next 24 hours</figcaption><div class="chart__box"><canvas id="chart-wind" role="img"></canvas></div></figure>
+            <figure class="chart"><figcaption>This week</figcaption><div class="chart__box"><canvas id="chart-week" role="img"></canvas></div></figure>
+          </div>
+        </section>
+      </div>
+
+        <footer class="footer">
+          <p>Forecasts and current conditions: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). City list: <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0). Maps by Google.</p>
+          <p id="imagery-credit">Radar and satellite imagery: weather data via <a href="https://librewxr.net/" target="_blank" rel="noopener">LibreWXR</a> (librewxr.net). Radar: PAGASA/DOST (Philippines), NOAA MRMS, EUMETNET OPERA, JMA, MET Malaysia and other national agencies; global estimate: NOAA RRQPE. Satellite: NOAA GMGSI. <a href="https://github.com/JoshuaKimsey/LibreWXR#data-sources" target="_blank" rel="noopener">Full source list</a>.</p>
+          <p>Forecasts are model output and radar frames marked "Forecast" are experimental predictions. Neither is an official warning; do not rely on them for safety-critical decisions.</p>
+        </footer>
+      </aside>
+    </section>
+  </main>
+
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="vendor/chart.umd.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

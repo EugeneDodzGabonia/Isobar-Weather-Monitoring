@@ -1,0 +1,13 @@
+{
+  "name": "isobar-weather-monitor",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ISOBAR: real-time weather monitoring dashboard with a Google Maps interface, Open-Meteo forecasts and LibreWXR radar and satellite imagery.",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
